@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bloom Filter 직접 이해하기</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --bg-soft: #f1f5f9;
+    --bg-card: #ffffff;
+    --fg: #0f172a;
+    --fg-dim: #64748b;
+    --accent: #0284c7;
+    --accent-2: #7c3aed;
+    --on: #16a34a;
+    --hit: #d97706;
+    --miss: #dc2626;
+    --maybe: #ca8a04;
+    --border: #e2e8f0;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", Roboto, sans-serif;
+    line-height: 1.6;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  header {
+    padding: 56px 24px 32px;
+    text-align: center;
+    background: radial-gradient(ellipse at top, rgba(2,132,199,0.10), transparent 60%), var(--bg);
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 {
+    margin: 0 0 8px;
+    font-size: clamp(28px, 4vw, 44px);
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  header p { color: var(--fg-dim); margin: 0; font-size: 16px; }
+  nav {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; gap: 4px; justify-content: center;
+    padding: 12px;
+    background: rgba(248, 250, 252, 0.85);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  nav a {
+    color: var(--fg-dim);
+    text-decoration: none;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    transition: all 0.15s;
+  }
+  nav a:hover { color: var(--fg); background: var(--bg-soft); }
+
+  main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 32px 24px 64px;
+  }
+  section {
+    margin-top: 56px;
+    scroll-margin-top: 80px;
+  }
+  section h2 {
+    font-size: 24px;
+    margin: 0 0 8px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  section h2::before {
+    content: attr(data-num);
+    display: inline-grid; place-items: center;
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #ffffff;
+    font-size: 16px; font-weight: 700;
+  }
+  section .lede { color: var(--fg-dim); margin: 0 0 24px; }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+  }
+  .card h3 { margin: 0 0 8px; font-size: 17px; }
+  .card .muted { color: var(--fg-dim); font-size: 14px; }
+
+  .formula {
+    background: var(--bg-soft);
+    border-left: 3px solid var(--accent);
+    padding: 12px 16px;
+    margin: 12px 0;
+    font-family: var(--mono);
+    font-size: 14.5px;
+    overflow-x: auto;
+    border-radius: 6px;
+  }
+  .formula em { color: var(--accent); font-style: normal; font-weight: 600; }
+  code {
+    font-family: var(--mono);
+    background: var(--bg-soft);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 13px;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  @media (min-width: 880px) {
+    .grid-2 { grid-template-columns: 1fr 1fr; }
+  }
+
+  /* Bit array visualization */
+  .bit-grid {
+    display: grid;
+    gap: 3px;
+    padding: 12px;
+    background: var(--bg-soft);
+    border-radius: 8px;
+    overflow-x: auto;
+  }
+  .bit {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 3px;
+    position: relative;
+    transition: background 0.25s, transform 0.25s, box-shadow 0.25s;
+    min-width: 18px; min-height: 18px;
+  }
+  .bit::after {
+    content: attr(data-idx);
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font: 600 10px/1 var(--mono);
+    color: #94a3b8;
+    pointer-events: none;
+    user-select: none;
+  }
+  .bit.on { background: var(--on); border-color: var(--on); }
+  .bit.on::after { color: #ffffff; }
+  .bit-grid.dense .bit::after { font-size: 9px; }
+  .bit-grid.tiny .bit::after { display: none; }
+  .bit.flash {
+    animation: flash 0.6s ease-out;
+  }
+  .bit.probe {
+    box-shadow: 0 0 0 2px var(--accent), 0 0 12px rgba(2,132,199,0.5);
+    transform: scale(1.25);
+    z-index: 2;
+  }
+  .bit.probe-miss {
+    box-shadow: 0 0 0 2px var(--miss), 0 0 12px rgba(220,38,38,0.5);
+    transform: scale(1.25);
+    z-index: 2;
+  }
+  @keyframes flash {
+    0%   { transform: scale(1.5); box-shadow: 0 0 16px var(--hit); }
+    100% { transform: scale(1); box-shadow: none; }
+  }
+
+  /* Form controls */
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type="text"], select {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    color: var(--fg);
+    padding: 9px 12px;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 14px;
+    flex: 1;
+    min-width: 180px;
+  }
+  input[type="text"]:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  button {
+    background: var(--accent);
+    color: #ffffff;
+    border: none;
+    padding: 9px 16px;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 14px;
+    transition: filter 0.15s, transform 0.05s;
+  }
+  button:hover { filter: brightness(1.1); }
+  button:active { transform: scale(0.97); }
+  button.secondary {
+    background: var(--bg-soft);
+    color: var(--fg);
+    border: 1px solid var(--border);
+  }
+  button.danger {
+    background: transparent;
+    color: var(--miss);
+    border: 1px solid var(--miss);
+  }
+
+  .slider-row {
+    display: grid;
+    grid-template-columns: 80px 1fr 70px;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .slider-row label { font-size: 14px; color: var(--fg-dim); }
+  .slider-row .value {
+    font-family: var(--mono);
+    color: var(--accent);
+    text-align: right;
+    font-size: 13px;
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .scenarios {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .scenarios button {
+    background: var(--bg-soft);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    text-align: left;
+    line-height: 1.35;
+    padding: 12px 14px;
+  }
+  .scenarios button:hover { border-color: var(--accent); background: #fff; }
+  .scenarios button.active { border-color: var(--accent); background: rgba(2,132,199,0.08); }
+  .scenarios button .sc-num { font-size: 12px; color: var(--accent); font-weight: 700; display: block; margin-bottom: 2px; }
+  .scenario-desc {
+    margin-top: 12px;
+    padding: 14px 16px;
+    background: rgba(2,132,199,0.06);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 1.65;
+  }
+  .scenario-desc h4 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
+  .scenario-desc:empty { display: none; }
+
+  .matrix {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 14px;
+  }
+  .matrix th, .matrix td {
+    border: 1px solid var(--border);
+    padding: 10px 12px;
+    text-align: center;
+  }
+  .matrix th { background: var(--bg-soft); font-weight: 600; }
+  .matrix td.tp { background: rgba(22,163,74,0.10); color: #15803d; font-weight: 600; }
+  .matrix td.fp { background: rgba(220,38,38,0.10); color: #b91c1c; font-weight: 600; }
+  .matrix td.tn { background: rgba(22,163,74,0.10); color: #15803d; font-weight: 600; }
+  .matrix td.fn { background: rgba(100,116,139,0.10); color: #475569; font-weight: 600; }
+  .glossary { margin-top: 12px; padding: 0; list-style: none; }
+  .glossary li { padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .glossary li:last-child { border-bottom: none; }
+  .glossary b.term { display: inline-block; min-width: 180px; }
+  .glossary .pill {
+    display: inline-block; font-size: 11px; padding: 1px 8px;
+    border-radius: 999px; margin-left: 6px; vertical-align: middle;
+  }
+  .glossary .pill.never { background: rgba(220,38,38,0.12); color: #b91c1c; }
+  .glossary .pill.only  { background: rgba(202,138,4,0.18); color: #92400e; }
+  .glossary .pill.ok    { background: rgba(22,163,74,0.15); color: #15803d; }
+  .stat {
+    background: var(--bg-soft);
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+  .stat .label { font-size: 12px; color: var(--fg-dim); margin-bottom: 4px; }
+  .stat .num { font-size: 20px; font-family: var(--mono); color: var(--accent); }
+  .stat .num.warn { color: var(--maybe); }
+
+  .log {
+    margin-top: 12px;
+    max-height: 220px;
+    overflow-y: auto;
+    background: var(--bg-soft);
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    padding: 8px 12px;
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  .log .line { padding: 4px 0; border-bottom: 1px dashed #cbd5e1; }
+  .log .line:last-child { border-bottom: none; }
+  .log .ok { color: var(--on); }
+  .log .maybe { color: var(--maybe); }
+  .log .fp { color: var(--miss); }
+  .log .meta { color: var(--fg-dim); margin-left: 6px; font-size: 12px; }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .badge.in { background: rgba(34,197,94,0.18); color: var(--on); }
+  .badge.maybe { background: rgba(234,179,8,0.18); color: var(--maybe); }
+  .badge.no { background: rgba(239,68,68,0.18); color: var(--miss); }
+
+  /* False-positive chart */
+  .chart-wrap { background: var(--bg-soft); border-radius: 8px; padding: 12px; }
+  canvas { width: 100%; height: auto; display: block; }
+
+  ul.hash-list {
+    list-style: none; padding: 0; margin: 8px 0 0;
+    font-family: var(--mono); font-size: 13px;
+  }
+  ul.hash-list li {
+    padding: 4px 8px;
+    background: var(--bg-soft);
+    margin: 4px 0;
+    border-radius: 4px;
+    border-left: 3px solid var(--accent);
+  }
+
+  details {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-top: 12px;
+  }
+  details summary { cursor: pointer; font-weight: 600; }
+  details[open] summary { margin-bottom: 8px; }
+
+  footer {
+    text-align: center;
+    color: var(--fg-dim);
+    padding: 24px;
+    font-size: 13px;
+    border-top: 1px solid var(--border);
+    margin-top: 48px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Bloom Filter 직접 이해하기</h1>
+  <p>해시 기반 확률적 자료구조를 클릭하고 슬라이더를 움직이며 익혀봅시다.</p>
+</header>
+
+<nav>
+  <a href="#theory">이론</a>
+  <a href="#playground">플레이그라운드</a>
+  <a href="#experiment">False Positive 실험</a>
+</nav>
+
+<main>
+
+<!-- ============================================================ -->
+<!-- 1. THEORY                                                    -->
+<!-- ============================================================ -->
+<section id="theory">
+  <h2 data-num="1">Bloom Filter란?</h2>
+  <p class="lede">"이 원소가 집합 안에 있는가?"를 빠르게 판별하는 <b>확률적</b> 자료구조입니다.</p>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>핵심 아이디어</h3>
+      <p>크기 <code>m</code>의 비트 배열과 <code>k</code>개의 서로 다른 해시 함수만 사용합니다.</p>
+      <ul>
+        <li><b>Insert(x)</b>: <code>k</code>개의 해시값을 구해 <code>m</code>으로 나눈 인덱스의 비트를 <b>1</b>로 켭니다.</li>
+        <li><b>Query(x)</b>: 같은 <code>k</code>개 인덱스의 비트가 <b>모두 1</b>이면 "있을지도 모름", 하나라도 0이면 "확실히 없음".</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>왜 false negative이 없을까?</h3>
+      <p>한 번 켜진 비트는 절대 꺼지지 않습니다. 따라서 진짜로 추가된 원소를 조회하면 그 <code>k</code>개 비트는 모두 1일 수밖에 없습니다.</p>
+      <p>반면 <b>false positive</b>는 가능합니다. 다른 원소들이 우연히 같은 <code>k</code>개 위치를 모두 켰을 수 있기 때문입니다.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>주요 수식</h3>
+
+    <p><b>(1) 한 비트가 0으로 남을 확률</b> — <code>n</code>개 원소를 넣은 뒤:</p>
+    <div class="formula">P(bit = 0) = (1 − 1/<em>m</em>)<sup><em>kn</em></sup> ≈ e<sup>−<em>kn/m</em></sup></div>
+
+    <p><b>(2) False Positive 비율</b>:</p>
+    <div class="formula">FP ≈ (1 − e<sup>−<em>kn/m</em></sup>)<sup><em>k</em></sup></div>
+
+    <p><b>(3) 주어진 <code>m, n</code>에서 FP를 최소화하는 최적 <code>k</code></b>:</p>
+    <div class="formula">k* = (<em>m</em>/<em>n</em>) · ln 2 ≈ 0.693 · <em>m</em>/<em>n</em></div>
+
+    <p><b>(4) 목표 FP <code>p</code>로부터 필요한 <code>m</code></b>:</p>
+    <div class="formula">m = − <em>n</em> · ln(<em>p</em>) / (ln 2)<sup>2</sup></div>
+
+    <details>
+      <summary>이 데모에서 쓰는 해시 함수</summary>
+      <p>k개의 독립된 해시 함수가 필요하지만, 실제 구현에서는 보통 <b>두 개의 해시</b>로 충분합니다 (Kirsch–Mitzenmacher, 2006):</p>
+      <div class="formula">h<sub><em>i</em></sub>(x) = (h<sub>1</sub>(x) + <em>i</em> · h<sub>2</sub>(x)) mod <em>m</em></div>
+      <p class="muted">이 페이지의 <code>h1</code>, <code>h2</code>는 서로 다른 시드를 적용한 32-bit FNV-1a 변형입니다.</p>
+    </details>
+  </div>
+
+  <div class="card">
+    <h3>용어 사전 — TP / FP / TN / FN</h3>
+    <p class="muted">"있음 / 없음" 판정의 4가지 경우. Bloom Filter는 그중 한 가지가 절대로 일어나지 않습니다.</p>
+    <table class="matrix">
+      <tr>
+        <th></th>
+        <th>실제로 추가됨 (∈ S)</th>
+        <th>추가된 적 없음 (∉ S)</th>
+      </tr>
+      <tr>
+        <th>"아마도 있음" 판정</th>
+        <td class="tp">True Positive ✓</td>
+        <td class="fp">False Positive ⚠️</td>
+      </tr>
+      <tr>
+        <th>"확실히 없음" 판정</th>
+        <td class="fn">False Negative — 절대 발생 안 함</td>
+        <td class="tn">True Negative ✓</td>
+      </tr>
+    </table>
+
+    <ul class="glossary">
+      <li>
+        <b class="term">True Positive (TP)</b>
+        <span class="pill ok">정답</span><br>
+        실제로 추가한 단어를 조회 → 모든 비트가 1 → "아마도 있음". 정확한 양성 판정.
+      </li>
+      <li>
+        <b class="term">False Positive (FP)</b>
+        <span class="pill only">유일한 오류</span><br>
+        추가한 적 없는 단어인데 우연히 다른 원소들이 그 비트들을 모두 켜놓아 "아마도 있음"이라고 답하는 오답. <b>이것이 Bloom Filter의 유일한 오류 종류</b>이며, 시나리오 1에서 직접 볼 수 있습니다.
+      </li>
+      <li>
+        <b class="term">True Negative (TN)</b>
+        <span class="pill ok">정답</span><br>
+        추가한 적 없는 단어를 조회 → 비트 중 하나라도 0 → "확실히 없음". 정확한 음성 판정.
+      </li>
+      <li>
+        <b class="term">False Negative (FN)</b>
+        <span class="pill never">절대 불가능</span><br>
+        실제로 추가했는데 "없음"이라고 답하는 오답. <b>Bloom Filter에서는 발생하지 않습니다</b> — 한 번 켜진 비트는 절대 0으로 돌아가지 않으므로, 추가한 단어의 k개 비트는 항상 1입니다.
+      </li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- 2. PLAYGROUND                                                -->
+<!-- ============================================================ -->
+<section id="playground">
+  <h2 data-num="2">플레이그라운드 — Insert / Lookup</h2>
+  <p class="lede">단어를 추가하고 조회하면, 어느 비트가 어떻게 켜지는지 시각적으로 확인할 수 있습니다.</p>
+
+  <div class="card">
+    <h3>학습 시나리오 — 클릭으로 자동 설정</h3>
+    <p class="muted">m=8, k=3으로 고정된 매우 작은 필터에서 대표적인 4가지 케이스를 직접 확인해 보세요. 시나리오 적용 후 <b>Lookup</b>을 누르면 결과가 로그에 나타납니다.</p>
+    <div class="scenarios">
+      <button class="scenario" data-sc="fp"><span class="sc-num">시나리오 1</span>우연한 False Positive</button>
+      <button class="scenario" data-sc="tn"><span class="sc-num">시나리오 2</span>정상적인 “확실히 없음”</button>
+      <button class="scenario" data-sc="collision"><span class="sc-num">시나리오 3</span>추가한 단어 다시 조회 (TP)</button>
+      <button class="scenario" data-sc="saturated"><span class="sc-num">시나리오 4</span>가득 찬 필터, FP 폭증</button>
+    </div>
+    <div id="scenarioDesc" class="scenario-desc"></div>
+  </div>
+
+  <div class="card">
+    <div class="slider-row">
+      <label for="pgM">m (비트 수)</label>
+      <input type="range" id="pgM" min="8" max="256" step="8" value="64" />
+      <span class="value" id="pgMVal">64</span>
+    </div>
+    <div class="slider-row">
+      <label for="pgK">k (해시 수)</label>
+      <input type="range" id="pgK" min="1" max="8" step="1" value="3" />
+      <span class="value" id="pgKVal">3</span>
+    </div>
+
+    <div class="row" style="margin-top: 8px;">
+      <input type="text" id="pgInput" placeholder="단어 입력 — 예: apple, banana, cat" autocomplete="off" />
+      <button id="pgAdd">Insert</button>
+      <button id="pgCheck" class="secondary">Lookup</button>
+      <button id="pgReset" class="danger">초기화</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="label">추가된 원소 (n)</div><div class="num" id="pgN">0</div></div>
+      <div class="stat"><div class="label">켜진 비트</div><div class="num" id="pgOn">0</div></div>
+      <div class="stat"><div class="label">로드 인자 n/m</div><div class="num" id="pgLoad">0.000</div></div>
+      <div class="stat"><div class="label">예상 FP율</div><div class="num warn" id="pgFp">0.0%</div></div>
+    </div>
+
+    <h3 style="margin-top: 20px;">비트 배열</h3>
+    <div class="bit-grid" id="pgGrid"></div>
+    <p class="muted" style="margin-top: 8px;">
+      <span class="badge in">●</span> 켜진 비트 ·
+      <span class="badge maybe">●</span> 조회 중인 인덱스 ·
+      <span class="badge no">●</span> 0이라 "확실히 없음" 판정된 인덱스
+    </p>
+
+    <h3 style="margin-top: 20px;">최근 동작 로그</h3>
+    <div class="log" id="pgLog"><div class="line meta">아직 동작 없음. 위 입력창에 단어를 넣어 보세요.</div></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- 3. FALSE POSITIVE EXPERIMENT                                  -->
+<!-- ============================================================ -->
+<section id="experiment">
+  <h2 data-num="3">False Positive 실험기</h2>
+  <p class="lede">m, k, n을 직접 움직여 보며 이론값과 실제 측정값을 비교합니다.</p>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>파라미터</h3>
+      <div class="slider-row">
+        <label for="exM">m</label>
+        <input type="range" id="exM" min="64" max="8192" step="64" value="1024" />
+        <span class="value" id="exMVal">1024</span>
+      </div>
+      <div class="slider-row">
+        <label for="exK">k</label>
+        <input type="range" id="exK" min="1" max="12" step="1" value="5" />
+        <span class="value" id="exKVal">5</span>
+      </div>
+      <div class="slider-row">
+        <label for="exN">n</label>
+        <input type="range" id="exN" min="0" max="2000" step="10" value="500" />
+        <span class="value" id="exNVal">500</span>
+      </div>
+      <div class="slider-row">
+        <label for="exTrials">시도 수</label>
+        <input type="range" id="exTrials" min="1000" max="20000" step="1000" value="5000" />
+        <span class="value" id="exTrialsVal">5000</span>
+      </div>
+
+      <div class="row" style="margin-top: 12px;">
+        <button id="exRun">실험 실행</button>
+        <button id="exAuto" class="secondary">슬라이더 변경 시 자동 실행</button>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="label">이론 FP</div><div class="num" id="exTheoretical">—</div></div>
+        <div class="stat"><div class="label">측정 FP</div><div class="num warn" id="exMeasured">—</div></div>
+        <div class="stat"><div class="label">최적 k*</div><div class="num" id="exOptK">—</div></div>
+        <div class="stat"><div class="label">최적 k*에서 이론 FP</div><div class="num" id="exOptFp">—</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>FP율 vs k (현재 m, n 기준)</h3>
+      <p class="muted">가로축은 해시 함수 개수 k, 세로축은 false positive 비율 (이론치). 빨간 점이 현재 선택한 k.</p>
+      <div class="chart-wrap">
+        <canvas id="fpChart" width="520" height="320"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>해석 가이드</h3>
+    <ul>
+      <li><b>m을 늘리면</b> 비트가 풍부해져 충돌이 줄고 FP가 떨어집니다.</li>
+      <li><b>n을 늘리면</b> 더 많은 비트가 켜져 FP가 빠르게 올라갑니다.</li>
+      <li><b>k를 늘리면</b> 한 원소가 차지하는 비트가 늘어나 양면성이 있습니다 — 너무 적으면 충돌이 잦고, 너무 많으면 비트 배열이 빨리 포화됩니다. 그래서 <code>k* = (m/n)·ln 2</code>가 최적입니다.</li>
+      <li>이론값과 측정값이 가까울수록 해시가 균등하게 분포하고 있다는 신호입니다.</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  Bloom Filter 학습용 인터랙티브 데모 · 외부 라이브러리 없는 단일 HTML.
+</footer>
+
+<script>
+/* ============================================================
+   Hash functions (32-bit FNV-1a + Kirsch–Mitzenmacher k-hashing)
+   ============================================================ */
+function fnv1a(str, seed) {
+  let h = (2166136261 ^ seed) >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+function kHashes(str, k, m) {
+  const h1 = fnv1a(str, 0);
+  const h2 = fnv1a(str, 0x9e3779b1) || 1;
+  const out = new Array(k);
+  for (let i = 0; i < k; i++) {
+    out[i] = ((h1 + i * h2) >>> 0) % m;
+  }
+  return out;
+}
+
+/* ============================================================
+   Bloom Filter core
+   ============================================================ */
+class BloomFilter {
+  constructor(m, k) {
+    this.m = m; this.k = k;
+    this.bits = new Uint8Array(m);
+    this.n = 0;
+    this.items = new Set();
+  }
+  add(x) {
+    if (this.items.has(x)) return kHashes(x, this.k, this.m);
+    const idx = kHashes(x, this.k, this.m);
+    for (const i of idx) this.bits[i] = 1;
+    this.n++;
+    this.items.add(x);
+    return idx;
+  }
+  query(x) {
+    const idx = kHashes(x, this.k, this.m);
+    let allSet = true;
+    let firstZero = -1;
+    for (const i of idx) {
+      if (!this.bits[i]) { allSet = false; if (firstZero < 0) firstZero = i; }
+    }
+    return { idx, allSet, firstZero, truly: this.items.has(x) };
+  }
+  popcount() {
+    let c = 0;
+    for (let i = 0; i < this.m; i++) if (this.bits[i]) c++;
+    return c;
+  }
+}
+
+/* ============================================================
+   PLAYGROUND
+   ============================================================ */
+const pg = {
+  bf: null,
+  el: {
+    m: document.getElementById('pgM'),
+    mVal: document.getElementById('pgMVal'),
+    k: document.getElementById('pgK'),
+    kVal: document.getElementById('pgKVal'),
+    input: document.getElementById('pgInput'),
+    add: document.getElementById('pgAdd'),
+    check: document.getElementById('pgCheck'),
+    reset: document.getElementById('pgReset'),
+    n: document.getElementById('pgN'),
+    on: document.getElementById('pgOn'),
+    load: document.getElementById('pgLoad'),
+    fp: document.getElementById('pgFp'),
+    grid: document.getElementById('pgGrid'),
+    log: document.getElementById('pgLog'),
+  },
+};
+
+function pgInit() {
+  const m = +pg.el.m.value, k = +pg.el.k.value;
+  pg.bf = new BloomFilter(m, k);
+  pg.el.mVal.textContent = m;
+  pg.el.kVal.textContent = k;
+  renderBitGrid();
+  updateStats();
+  pg.el.log.innerHTML = '<div class="line meta">초기화됨. m=' + m + ', k=' + k + '</div>';
+}
+
+function renderBitGrid() {
+  const m = pg.bf.m;
+  const grid = pg.el.grid;
+  // Choose columns based on m; make tiles roughly square.
+  const cols = Math.min(m, Math.max(16, Math.ceil(Math.sqrt(m * 2))));
+  grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  // Approximate tile size to decide whether to show indices.
+  const innerWidth = (grid.clientWidth || 700) - 24;
+  const tilePx = innerWidth / cols;
+  grid.classList.toggle('dense', tilePx < 28);
+  grid.classList.toggle('tiny',  tilePx < 18);
+  grid.innerHTML = '';
+  for (let i = 0; i < m; i++) {
+    const d = document.createElement('div');
+    d.className = 'bit' + (pg.bf.bits[i] ? ' on' : '');
+    d.title = `bit[${i}]`;
+    d.dataset.idx = i;
+    grid.appendChild(d);
+  }
+}
+
+function updateStats() {
+  const m = pg.bf.m, n = pg.bf.n, k = pg.bf.k;
+  const on = pg.bf.popcount();
+  pg.el.n.textContent = n;
+  pg.el.on.textContent = `${on}/${m}`;
+  pg.el.load.textContent = (n / m).toFixed(3);
+  const fp = n === 0 ? 0 : Math.pow(1 - Math.exp(-k * n / m), k);
+  pg.el.fp.textContent = (fp * 100).toFixed(2) + '%';
+}
+
+function pgLog(html) {
+  const div = document.createElement('div');
+  div.className = 'line';
+  div.innerHTML = html;
+  pg.el.log.prepend(div);
+  while (pg.el.log.childNodes.length > 50) pg.el.log.removeChild(pg.el.log.lastChild);
+}
+
+function highlightProbe(indices, kind) {
+  const cls = kind === 'miss' ? 'probe-miss' : 'probe';
+  const tiles = pg.el.grid.children;
+  for (const i of indices) {
+    if (tiles[i]) tiles[i].classList.add(cls);
+  }
+  setTimeout(() => {
+    for (const i of indices) {
+      if (tiles[i]) tiles[i].classList.remove(cls);
+    }
+  }, 1200);
+}
+
+function flashFlip(indices) {
+  const tiles = pg.el.grid.children;
+  for (const i of indices) {
+    if (tiles[i]) {
+      tiles[i].classList.add('on');
+      tiles[i].classList.remove('flash'); void tiles[i].offsetWidth;
+      tiles[i].classList.add('flash');
+    }
+  }
+}
+
+pg.el.m.addEventListener('input', pgInit);
+pg.el.k.addEventListener('input', pgInit);
+pg.el.reset.addEventListener('click', pgInit);
+
+pg.el.add.addEventListener('click', () => {
+  const x = pg.el.input.value.trim();
+  if (!x) return;
+  const idx = pg.bf.add(x);
+  flashFlip(idx);
+  highlightProbe(idx, 'probe');
+  const uniq = [...new Set(idx)];
+  const dupNote = uniq.length < idx.length
+    ? ` <span class="meta">(해시가 겹쳐 ${uniq.length}개 비트만 켜짐)</span>` : '';
+  pgLog(`<b>Insert</b> "${escapeHtml(x)}" → 비트 <b>[${idx.join(', ')}]</b>번을 모두 1로 켰습니다.${dupNote}`);
+  updateStats();
+  pg.el.input.value = '';
+  pg.el.input.focus();
+});
+
+pg.el.check.addEventListener('click', () => {
+  const x = pg.el.input.value.trim();
+  if (!x) return;
+  const r = pg.bf.query(x);
+  if (r.allSet) {
+    highlightProbe(r.idx, 'probe');
+    const verdict = r.truly
+      ? '<span class="badge in">아마도 있음</span> <span class="meta">실제로 추가된 단어입니다 (정답).</span>'
+      : '<span class="badge maybe">아마도 있음</span> <span class="meta">그러나 추가된 적 없는 단어 — False Positive!</span>';
+    pgLog(`<b>Lookup</b> "${escapeHtml(x)}" → 비트 <b>[${r.idx.join(', ')}]</b>번이 모두 1 → ${verdict}`);
+  } else {
+    // Highlight all k probed bits; zero ones get the red 'miss' style on top.
+    const tiles = pg.el.grid.children;
+    const zeros = r.idx.filter(i => !pg.bf.bits[i]);
+    for (const i of r.idx) tiles[i] && tiles[i].classList.add('probe');
+    for (const i of zeros)  tiles[i] && tiles[i].classList.add('probe-miss');
+    setTimeout(() => {
+      for (const i of r.idx) tiles[i] && tiles[i].classList.remove('probe', 'probe-miss');
+    }, 1200);
+
+    // Format the k indices, marking zero bits in red.
+    const formatted = r.idx.map(i =>
+      pg.bf.bits[i]
+        ? `<span style="color: var(--on);">${i}</span>`
+        : `<b style="color: var(--miss);">${i}(=0)</b>`
+    ).join(', ');
+    const zeroList = zeros.join(', ');
+    pgLog(
+      `<b>Lookup</b> "${escapeHtml(x)}" → 비트 <b>[${formatted}]</b>번 확인 → ` +
+      `<span class="badge no">확실히 없음</span> ` +
+      `<span class="meta">${zeroList}번이 0 — 이 중 <b>하나라도 0</b>이면 추가된 적 없는 단어가 확실합니다.</span>`
+    );
+  }
+});
+
+pg.el.input.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    if (e.shiftKey) pg.el.check.click();
+    else pg.el.add.click();
+  }
+});
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+
+/* ============================================================
+   Learning scenarios — fixed m=16, k=3
+   Pre-computed against the actual hash to guarantee outcomes.
+   ============================================================ */
+const SCENARIOS = {
+  fp: {
+    title: '시나리오 1 · 우연한 False Positive',
+    m: 8, k: 3,
+    inserts: ['수박', '복숭아'],
+    lookup: '호박',
+    desc:
+      '<b>수박</b>은 비트 [6, 1, 4]를, <b>복숭아</b>는 [1, 3, 5]를 켭니다. ' +
+      '두 단어 모두 해시 3개가 서로 다른 비트로 깔끔히 흩어졌고, 비트 1만 공유합니다. ' +
+      '켜진 비트는 <b>{1, 3, 4, 5, 6}</b> 다섯 개. ' +
+      '여기서 <b>호박</b>을 조회 — 호박은 추가된 적이 없지만 우연히 수박과 동일한 해시 패턴 [6, 1, 4]을 가집니다. ' +
+      '모든 비트가 1이라 "아마도 있음"으로 판정 — <b>False Positive</b>입니다. ' +
+      '늑대·펭귄·김밥·초밥·종이도 모두 같은 [4,1,6] 패턴이라 FP로 잡힙니다.'
+  },
+  tn: {
+    title: '시나리오 2 · 정상적인 "확실히 없음"',
+    m: 8, k: 3,
+    inserts: ['수박', '복숭아'],
+    lookup: '망고',
+    desc:
+      '같은 상태({1, 3, 4, 5, 6}만 1)에서 <b>망고</b>를 조회. ' +
+      '망고의 해시는 [0, 1, 2] — 비트 1은 켜져있지만 <b>0과 2는 0</b>입니다. ' +
+      '<b>비트 중 하나라도 0이면 "확실히 없음"</b> — Bloom Filter가 절대 틀리지 않는 유일한 판정입니다. ' +
+      '책[0, 3, 6]도 비트 0이 0이라 TN, 콩[4, 3, 2]도 비트 2가 0이라 TN.'
+  },
+  collision: {
+    title: '시나리오 3 · 추가 후 다시 조회 (TP, FN 없음)',
+    m: 8, k: 3,
+    inserts: ['수박'],
+    lookup: '수박',
+    desc:
+      '<b>수박</b>만 추가했습니다 — 비트 [6, 1, 4] 세 곳이 1로 켜집니다. ' +
+      '같은 단어를 다시 조회하면 그 3개 비트는 당연히 모두 1이라 "아마도 있음"으로 판정 — 정확한 양성(<b>TP</b>). ' +
+      'Bloom Filter는 한 번 켜진 비트가 0으로 돌아가지 않으므로, <b>추가된 단어를 잃어버리는 일(False Negative)이 절대 발생하지 않습니다</b>. ' +
+      '이것이 Bloom Filter의 가장 중요한 보장입니다 — "있음" 판정은 틀릴 수 있지만, "없음" 판정은 100% 정확합니다.'
+  },
+  saturated: {
+    title: '시나리오 4 · 가득 찬 필터 — FP 폭증',
+    m: 8, k: 3,
+    inserts: ['수박', '복숭아', '망고', '콩'],
+    lookup: '떡볶이',
+    desc:
+      '4개 단어를 추가하니 <b>8비트 중 7비트</b>가 켜졌습니다 — 꺼진 채로 남은 건 비트 7 단 하나. ' +
+      '시나리오 1·2 상태({1, 3, 4, 5, 6})에서 <b>"확실히 없음"</b>이었던 <b>떡볶이</b>[6, 3, 0]이 ' +
+      '이제는 모든 비트가 1이라 <b>FP</b>로 판정됩니다. ' +
+      '같은 단어가 필터 상태에 따라 판정이 뒤집히는 결정적 순간! ' +
+      '8비트는 너무 작아서 4개만 추가해도 사실상 모든 조회가 FP가 되니, 실전에서는 m을 충분히 크게 잡아야 합니다.'
+  }
+};
+
+function applyScenario(name) {
+  const sc = SCENARIOS[name];
+  if (!sc) return;
+  // Reset filter at the scenario's m, k.
+  pg.el.m.value = sc.m; pg.el.mVal.textContent = sc.m;
+  pg.el.k.value = sc.k; pg.el.kVal.textContent = sc.k;
+  pgInit();
+  pg.el.log.innerHTML = `<div class="line meta">시나리오 적용: m=${sc.m}, k=${sc.k}</div>`;
+
+  // Apply inserts (with logging consistent with manual insert).
+  for (const w of sc.inserts) {
+    const idx = pg.bf.add(w);
+    flashFlip(idx);
+    const uniq = [...new Set(idx)];
+    const dupNote = uniq.length < idx.length
+      ? ` <span class="meta">(해시가 겹쳐 ${uniq.length}개 비트만 켜짐)</span>` : '';
+    pgLog(`<b>Insert</b> "${escapeHtml(w)}" → 비트 <b>[${idx.join(', ')}]</b>번을 모두 1로 켰습니다.${dupNote}`);
+  }
+  updateStats();
+
+  // Pre-fill the input with the demo lookup word.
+  pg.el.input.value = sc.lookup;
+
+  // Show the scenario description.
+  const descEl = document.getElementById('scenarioDesc');
+  descEl.innerHTML =
+    `<h4>${sc.title}</h4>${sc.desc}` +
+    `<p class="muted" style="margin-top: 10px;">📥 입력창에 <b>"${sc.lookup}"</b>이 채워져 있습니다 — <b>Lookup</b> 버튼을 눌러 결과를 확인하세요.</p>`;
+
+  // Mark active button.
+  document.querySelectorAll('.scenarios button').forEach(b => {
+    b.classList.toggle('active', b.dataset.sc === name);
+  });
+}
+
+document.querySelectorAll('.scenarios button[data-sc]').forEach(b => {
+  b.addEventListener('click', () => applyScenario(b.dataset.sc));
+});
+
+/* ============================================================
+   FALSE POSITIVE EXPERIMENT
+   ============================================================ */
+const ex = {
+  el: {
+    m: document.getElementById('exM'),
+    mVal: document.getElementById('exMVal'),
+    k: document.getElementById('exK'),
+    kVal: document.getElementById('exKVal'),
+    n: document.getElementById('exN'),
+    nVal: document.getElementById('exNVal'),
+    trials: document.getElementById('exTrials'),
+    trialsVal: document.getElementById('exTrialsVal'),
+    run: document.getElementById('exRun'),
+    auto: document.getElementById('exAuto'),
+    th: document.getElementById('exTheoretical'),
+    me: document.getElementById('exMeasured'),
+    optK: document.getElementById('exOptK'),
+    optFp: document.getElementById('exOptFp'),
+    chart: document.getElementById('fpChart'),
+  },
+  autoRun: false,
+};
+
+function theoreticalFP(m, k, n) {
+  if (n === 0) return 0;
+  return Math.pow(1 - Math.exp(-k * n / m), k);
+}
+
+function syncExLabels() {
+  ex.el.mVal.textContent = ex.el.m.value;
+  ex.el.kVal.textContent = ex.el.k.value;
+  ex.el.nVal.textContent = ex.el.n.value;
+  ex.el.trialsVal.textContent = ex.el.trials.value;
+}
+
+function runExperiment() {
+  const m = +ex.el.m.value, k = +ex.el.k.value, n = +ex.el.n.value, trials = +ex.el.trials.value;
+
+  // Build a filter using prefix-distinct member set, query disjoint set.
+  const bf = new BloomFilter(m, k);
+  for (let i = 0; i < n; i++) bf.add('member#' + i);
+
+  let fpCount = 0;
+  for (let i = 0; i < trials; i++) {
+    const r = bf.query('query#' + i); // disjoint namespace
+    if (r.allSet) fpCount++;
+  }
+  const measured = trials > 0 ? fpCount / trials : 0;
+  const theory = theoreticalFP(m, k, n);
+
+  // Optimal k: must be >= 1 integer
+  const optKraw = n > 0 ? (m / n) * Math.log(2) : 0;
+  const optK = Math.max(1, Math.round(optKraw));
+  const optFp = theoreticalFP(m, optK, n);
+
+  ex.el.th.textContent = (theory * 100).toFixed(3) + '%';
+  ex.el.me.textContent = (measured * 100).toFixed(3) + '%';
+  ex.el.optK.textContent = optK + ' (raw ' + optKraw.toFixed(2) + ')';
+  ex.el.optFp.textContent = (optFp * 100).toFixed(3) + '%';
+
+  drawChart(m, n, k);
+}
+
+function drawChart(m, n, currentK) {
+  const cv = ex.el.chart;
+  const ctx = cv.getContext('2d');
+  // Adjust for HiDPI.
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = cv.clientWidth, cssH = cv.clientHeight || 320;
+  if (cv.width !== Math.round(cssW * dpr) || cv.height !== Math.round(cssH * dpr)) {
+    cv.width = Math.round(cssW * dpr);
+    cv.height = Math.round(cssH * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+
+  const padL = 50, padR = 16, padT = 16, padB = 36;
+  const W = cssW - padL - padR, H = cssH - padT - padB;
+
+  const kMax = 16;
+  // Compute FP for k=1..kMax with given m, n.
+  const points = [];
+  let yMax = 0;
+  for (let k = 1; k <= kMax; k++) {
+    const fp = theoreticalFP(m, k, n);
+    points.push({ k, fp });
+    if (fp > yMax) yMax = fp;
+  }
+  if (yMax < 1e-9) yMax = 1;
+
+  // Background grid + axes.
+  ctx.fillStyle = '#64748b';
+  ctx.font = '11px ui-monospace, monospace';
+  ctx.lineWidth = 1;
+
+  // Y gridlines (5).
+  for (let i = 0; i <= 5; i++) {
+    const y = padT + H - (H * i / 5);
+    ctx.beginPath();
+    ctx.moveTo(padL, y); ctx.lineTo(padL + W, y);
+    ctx.strokeStyle = i === 0 ? '#94a3b8' : '#e2e8f0';
+    ctx.stroke();
+    const v = (yMax * i / 5);
+    ctx.fillText((v * 100).toFixed(v < 0.001 ? 4 : v < 0.01 ? 3 : 2) + '%', 4, y + 4);
+  }
+  // X axis labels.
+  for (let k = 1; k <= kMax; k++) {
+    if (k % 2 === 1 || k === kMax) {
+      const x = padL + (W * (k - 1) / (kMax - 1));
+      ctx.fillText(String(k), x - 4, padT + H + 16);
+    }
+  }
+  ctx.fillText('k', padL + W / 2, padT + H + 30);
+
+  // Curve.
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    const x = padL + (W * (p.k - 1) / (kMax - 1));
+    const y = padT + H - (H * p.fp / yMax);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = '#0284c7';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Highlight current k.
+  const cur = points[Math.min(kMax - 1, Math.max(0, currentK - 1))];
+  const cx = padL + (W * (cur.k - 1) / (kMax - 1));
+  const cy = padT + H - (H * cur.fp / yMax);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+  ctx.fillStyle = '#dc2626';
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Optimal k vertical line.
+  if (n > 0) {
+    const optKraw = (m / n) * Math.log(2);
+    const optKclamped = Math.max(1, Math.min(kMax, optKraw));
+    const ox = padL + (W * (optKclamped - 1) / (kMax - 1));
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = '#7c3aed';
+    ctx.beginPath();
+    ctx.moveTo(ox, padT); ctx.lineTo(ox, padT + H);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#7c3aed';
+    ctx.fillText('k* ≈ ' + optKraw.toFixed(2), ox + 4, padT + 12);
+  }
+}
+
+[ex.el.m, ex.el.k, ex.el.n, ex.el.trials].forEach(s => {
+  s.addEventListener('input', () => {
+    syncExLabels();
+    if (ex.autoRun) runExperiment();
+    else {
+      // Update theoretical numbers + chart cheap-ly even without re-running.
+      const m = +ex.el.m.value, k = +ex.el.k.value, n = +ex.el.n.value;
+      ex.el.th.textContent = (theoreticalFP(m, k, n) * 100).toFixed(3) + '%';
+      const optKraw = n > 0 ? (m / n) * Math.log(2) : 0;
+      const optK = Math.max(1, Math.round(optKraw));
+      ex.el.optK.textContent = optK + ' (raw ' + optKraw.toFixed(2) + ')';
+      ex.el.optFp.textContent = (theoreticalFP(m, optK, n) * 100).toFixed(3) + '%';
+      drawChart(m, n, k);
+    }
+  });
+});
+ex.el.run.addEventListener('click', runExperiment);
+ex.el.auto.addEventListener('click', () => {
+  ex.autoRun = !ex.autoRun;
+  ex.el.auto.textContent = ex.autoRun ? '자동 실행 ON' : '슬라이더 변경 시 자동 실행';
+  ex.el.auto.style.background = ex.autoRun ? 'var(--accent-2)' : '';
+  ex.el.auto.style.color = ex.autoRun ? '#ffffff' : '';
+  if (ex.autoRun) runExperiment();
+});
+
+window.addEventListener('resize', () => {
+  const m = +ex.el.m.value, k = +ex.el.k.value, n = +ex.el.n.value;
+  drawChart(m, n, k);
+});
+
+/* ============================================================
+   Boot
+   ============================================================ */
+pgInit();
+syncExLabels();
+runExperiment();
+</script>
+
+</body>
+</html>
