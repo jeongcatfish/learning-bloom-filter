@@ -413,20 +413,18 @@
   <h2 data-num="1">Bloom Filter란?</h2>
   <p class="lede">"이 원소가 집합 안에 있는가?"를 빠르게 판별하는 <b>확률적</b> 자료구조입니다.</p>
 
-  <div class="grid-2">
-    <div class="card">
-      <h3>핵심 아이디어</h3>
-      <p>크기 <code>m</code>의 비트 배열과 <code>k</code>개의 서로 다른 해시 함수만 사용합니다.</p>
-      <ul>
-        <li><b>Insert(x)</b>: <code>k</code>개의 해시값을 구해 <code>m</code>으로 나눈 인덱스의 비트를 <b>1</b>로 켭니다.</li>
-        <li><b>Query(x)</b>: 같은 <code>k</code>개 인덱스의 비트가 <b>모두 1</b>이면 "있을지도 모름", 하나라도 0이면 "확실히 없음".</li>
-      </ul>
-    </div>
-    <div class="card">
-      <h3>왜 false negative이 없을까?</h3>
-      <p>한 번 켜진 비트는 절대 꺼지지 않습니다. 따라서 진짜로 추가된 원소를 조회하면 그 <code>k</code>개 비트는 모두 1일 수밖에 없습니다.</p>
-      <p>반면 <b>false positive</b>는 가능합니다. 다른 원소들이 우연히 같은 <code>k</code>개 위치를 모두 켰을 수 있기 때문입니다.</p>
-    </div>
+  <div class="card">
+    <h3>핵심 아이디어</h3>
+    <p>크기 <code>m</code>의 비트 배열과 <code>k</code>개의 서로 다른 해시 함수만 사용합니다.</p>
+    <ul>
+      <li><b>Insert(x)</b>: <code>k</code>개의 해시값을 구해 <code>m</code>으로 나눈 인덱스의 비트를 <b>1</b>로 켭니다.</li>
+      <li><b>Query(x)</b>: 같은 <code>k</code>개 인덱스의 비트가 <b>모두 1</b>이면 "있을지도 모름", 하나라도 0이면 "확실히 없음".</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>왜 false negative이 없을까?</h3>
+    <p>한 번 켜진 비트는 절대 꺼지지 않습니다. 따라서 진짜로 추가된 원소를 조회하면 그 <code>k</code>개 비트는 모두 1일 수밖에 없습니다.</p>
+    <p>반면 <b>false positive</b>는 가능합니다. 다른 원소들이 우연히 같은 <code>k</code>개 위치를 모두 켰을 수 있기 때문입니다.</p>
   </div>
 
 
