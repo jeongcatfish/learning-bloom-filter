@@ -224,7 +224,7 @@
 
   .slider-row {
     display: grid;
-    grid-template-columns: 80px 1fr 70px;
+    grid-template-columns: 80px 1fr minmax(70px, max-content);
     gap: 12px;
     align-items: center;
     margin-bottom: 10px;
@@ -235,6 +235,7 @@
     color: var(--accent);
     text-align: right;
     font-size: 13px;
+    white-space: nowrap;
   }
   input[type="range"] { width: 100%; accent-color: var(--accent); }
 
@@ -505,7 +506,7 @@
     <div class="slider-row">
       <label for="pgM">m (비트 수)</label>
       <input type="range" id="pgM" min="8" max="256" step="8" value="64" />
-      <span class="value" id="pgMVal">64</span>
+      <span class="value" id="pgMVal">64 bit (8 B)</span>
     </div>
     <div class="slider-row">
       <label for="pgK">k (해시 수)</label>
@@ -553,7 +554,7 @@
       <div class="slider-row">
         <label for="exM">m</label>
         <input type="range" id="exM" min="64" max="8192" step="64" value="1024" />
-        <span class="value" id="exMVal">1024</span>
+        <span class="value" id="exMVal">1024 bit (128 B)</span>
       </div>
       <div class="slider-row">
         <label for="exK">k</label>
@@ -692,7 +693,7 @@ const pg = {
 function pgInit() {
   const m = +pg.el.m.value, k = +pg.el.k.value;
   pg.bf = new BloomFilter(m, k);
-  pg.el.mVal.textContent = m;
+  pg.el.mVal.textContent = formatBits(m);
   pg.el.kVal.textContent = k;
   renderBitGrid();
   updateStats();
@@ -830,6 +831,16 @@ function escapeHtml(s) {
   }[c]));
 }
 
+// Format m (in bits) with byte/KB annotation. e.g. 8192 → "8192 bit (1024 B = 1 KB)"
+function formatBits(bits) {
+  const bytes = bits / 8;
+  const isWholeByte = Number.isInteger(bytes);
+  if (!isWholeByte) return `${bits} bit`;
+  if (bytes >= 1024 && bytes % 1024 === 0) return `${bits} bit (${bytes} B = ${bytes / 1024} KB)`;
+  if (bytes >= 1024) return `${bits} bit (${bytes} B ≈ ${(bytes / 1024).toFixed(2)} KB)`;
+  return `${bits} bit (${bytes} B)`;
+}
+
 /* ============================================================
    Learning scenarios — fixed m=16, k=3
    Pre-computed against the actual hash to guarantee outcomes.
@@ -888,7 +899,7 @@ function applyScenario(name) {
   const sc = SCENARIOS[name];
   if (!sc) return;
   // Reset filter at the scenario's m, k.
-  pg.el.m.value = sc.m; pg.el.mVal.textContent = sc.m;
+  pg.el.m.value = sc.m; pg.el.mVal.textContent = formatBits(sc.m);
   pg.el.k.value = sc.k; pg.el.kVal.textContent = sc.k;
   pgInit();
   pg.el.log.innerHTML = `<div class="line meta">시나리오 적용: m=${sc.m}, k=${sc.k}</div>`;
@@ -953,7 +964,7 @@ function theoreticalFP(m, k, n) {
 }
 
 function syncExLabels() {
-  ex.el.mVal.textContent = ex.el.m.value;
+  ex.el.mVal.textContent = formatBits(+ex.el.m.value);
   ex.el.kVal.textContent = ex.el.k.value;
   ex.el.nVal.textContent = ex.el.n.value;
   ex.el.trialsVal.textContent = ex.el.trials.value;
