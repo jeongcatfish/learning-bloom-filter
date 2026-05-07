@@ -338,6 +338,15 @@
       rgba(100,116,139,0.06) 0 4px,
       rgba(100,116,139,0.18) 4px 8px);
   }
+  /* Mobile: stack rows, drop the column-header row */
+  @media (max-width: 640px) {
+    .matrix { font-size: 13px; border-spacing: 4px; }
+    .matrix th, .matrix td { padding: 10px 8px; }
+    .matrix tr:first-child th { font-size: 11px; padding: 6px 4px; }
+    .matrix td .icon { font-size: 18px; margin-bottom: 4px; }
+    .matrix td .label { font-size: 13px; }
+    .matrix td .desc { font-size: 11px; }
+  }
   .glossary { margin-top: 12px; padding: 0; list-style: none; }
   .glossary li { padding: 10px 0; border-bottom: 1px solid var(--border); }
   .glossary li:last-child { border-bottom: none; }
@@ -421,6 +430,53 @@
     font-size: 13px;
     border-top: 1px solid var(--border);
     margin-top: 48px;
+  }
+
+  /* ============================================================
+     Mobile responsive — applied at <= 640px wide
+     ============================================================ */
+  @media (max-width: 640px) {
+    header { padding: 32px 16px 20px; }
+    header p { font-size: 14px; }
+
+    nav {
+      padding: 8px 4px;
+      gap: 2px;
+      justify-content: flex-start;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    nav::-webkit-scrollbar { display: none; }
+    nav a {
+      flex-shrink: 0;
+      padding: 6px 12px;
+      font-size: 13px;
+    }
+
+    main { padding: 16px 12px 48px; }
+
+    section { margin-top: 36px; }
+    section h2 { font-size: 20px; }
+    section h2::before { width: 26px; height: 26px; font-size: 14px; }
+    section .lede { font-size: 14px; margin-bottom: 16px; }
+
+    .card { padding: 14px; margin-bottom: 12px; }
+    .card h3 { font-size: 16px; }
+    .card h4 { font-size: 14px; margin-top: 14px; }
+
+    .formula { font-size: 13px; padding: 10px 12px; }
+
+    .scenarios { grid-template-columns: 1fr; }
+    .scenarios button { padding: 10px 12px; font-size: 13px; }
+
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .stat .num { font-size: 17px; }
+
+    .glossary b.term { min-width: 0; display: block; margin-bottom: 4px; }
+    .glossary li { font-size: 13px; }
+
+    .row input[type="text"] { min-width: 0; }
   }
 </style>
 </head>
