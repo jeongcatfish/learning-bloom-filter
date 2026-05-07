@@ -290,20 +290,54 @@
 
   .matrix {
     width: 100%;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 6px;
     margin-top: 10px;
     font-size: 14px;
   }
   .matrix th, .matrix td {
     border: 1px solid var(--border);
-    padding: 10px 12px;
+    padding: 12px;
     text-align: center;
+    border-radius: 8px;
+    vertical-align: middle;
   }
-  .matrix th { background: var(--bg-soft); font-weight: 600; }
-  .matrix td.tp { background: rgba(22,163,74,0.10); color: #15803d; font-weight: 600; }
-  .matrix td.fp { background: rgba(220,38,38,0.10); color: #b91c1c; font-weight: 600; }
-  .matrix td.tn { background: rgba(22,163,74,0.10); color: #15803d; font-weight: 600; }
-  .matrix td.fn { background: rgba(100,116,139,0.10); color: #475569; font-weight: 600; }
+  .matrix th { background: var(--bg-soft); font-weight: 600; font-size: 13px; }
+  .matrix td { font-weight: 600; }
+  .matrix td .icon { display: block; font-size: 22px; line-height: 1; margin-bottom: 6px; }
+  .matrix td .label { display: block; font-weight: 700; }
+  .matrix td .desc { display: block; font-size: 12px; font-weight: 500; opacity: 0.85; margin-top: 4px; }
+  .matrix td.tp { background: rgba(22,163,74,0.12); color: #15803d; border-color: rgba(22,163,74,0.35); }
+  .matrix td.tn { background: rgba(22,163,74,0.12); color: #15803d; border-color: rgba(22,163,74,0.35); }
+  .matrix td.fp { background: rgba(220,38,38,0.12); color: #b91c1c; border-color: rgba(220,38,38,0.35); }
+  .matrix td.fn {
+    color: #64748b;
+    border: 1px dashed rgba(100,116,139,0.5);
+    background:
+      repeating-linear-gradient(45deg,
+        rgba(100,116,139,0.06) 0 8px,
+        rgba(100,116,139,0.14) 8px 16px);
+  }
+  .matrix-legend {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    margin-top: 12px; font-size: 12.5px; color: var(--fg-dim);
+  }
+  .matrix-legend .key {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px;
+    background: var(--bg-soft); border: 1px solid var(--border);
+  }
+  .matrix-legend .swatch {
+    width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0;
+  }
+  .matrix-legend .swatch.ok { background: rgba(22,163,74,0.25); border: 1px solid rgba(22,163,74,0.5); }
+  .matrix-legend .swatch.err { background: rgba(220,38,38,0.25); border: 1px solid rgba(220,38,38,0.5); }
+  .matrix-legend .swatch.never {
+    border: 1px dashed rgba(100,116,139,0.5);
+    background: repeating-linear-gradient(45deg,
+      rgba(100,116,139,0.06) 0 4px,
+      rgba(100,116,139,0.18) 4px 8px);
+  }
   .glossary { margin-top: 12px; padding: 0; list-style: none; }
   .glossary li { padding: 10px 0; border-bottom: 1px solid var(--border); }
   .glossary li:last-child { border-bottom: none; }
@@ -433,21 +467,42 @@
     <p class="muted">"있음 / 없음" 판정의 4가지 경우. Bloom Filter는 그중 한 가지가 절대로 일어나지 않습니다.</p>
     <table class="matrix">
       <tr>
-        <th></th>
-        <th>실제로 추가됨 (∈ S)</th>
-        <th>추가된 적 없음 (∉ S)</th>
+        <th aria-hidden="true"></th>
+        <th>실제로 추가됨<br>(∈ S)</th>
+        <th>추가된 적 없음<br>(∉ S)</th>
       </tr>
       <tr>
-        <th>"아마도 있음" 판정</th>
-        <td class="tp">True Positive ✓</td>
-        <td class="fp">False Positive ⚠️</td>
+        <th>"아마도 있음"<br>판정</th>
+        <td class="tp">
+          <span class="icon" aria-hidden="true">✓</span>
+          <span class="label">True Positive</span>
+          <span class="desc">정상 동작</span>
+        </td>
+        <td class="fp">
+          <span class="icon" aria-hidden="true">⚠️</span>
+          <span class="label">False Positive</span>
+          <span class="desc">유일한 오류 (발생 가능)</span>
+        </td>
       </tr>
       <tr>
-        <th>"확실히 없음" 판정</th>
-        <td class="fn">False Negative — 절대 발생 안 함</td>
-        <td class="tn">True Negative ✓</td>
+        <th>"확실히 없음"<br>판정</th>
+        <td class="fn">
+          <span class="icon" aria-hidden="true">🚫</span>
+          <span class="label">False Negative</span>
+          <span class="desc">절대 발생하지 않음</span>
+        </td>
+        <td class="tn">
+          <span class="icon" aria-hidden="true">✓</span>
+          <span class="label">True Negative</span>
+          <span class="desc">정상 동작</span>
+        </td>
       </tr>
     </table>
+    <div class="matrix-legend" role="note" aria-label="색 범례">
+      <span class="key"><span class="swatch ok" aria-hidden="true"></span>정답 (TP / TN)</span>
+      <span class="key"><span class="swatch err" aria-hidden="true"></span>유일한 오류 — 발생 가능 (FP)</span>
+      <span class="key"><span class="swatch never" aria-hidden="true"></span>절대 발생 불가 (FN)</span>
+    </div>
 
     <ul class="glossary">
       <li>
